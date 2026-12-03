@@ -18,6 +18,13 @@ import { activeProfiles, CATALOG } from '../gateway/src/catalog.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_FILE = join(ROOT, '.env');
+const WINDOWS = process.platform === 'win32';
+
+function runSetup(args: string[], stdio: 'inherit' | 'ignore' = 'inherit'): void {
+    const windowsArgs = args.map((arg) => arg === '--dry-run' ? '-DryRun' : arg);
+    if (WINDOWS) execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(ROOT, 'setup.ps1'), ...windowsArgs], { cwd: ROOT, stdio });
+    else execFileSync(join(ROOT, 'setup.sh'), args, { cwd: ROOT, stdio });
+}
 
 function envValue(name: string): string | undefined {
     if (!existsSync(ENV_FILE)) return undefined;
@@ -27,7 +34,7 @@ function envValue(name: string): string | undefined {
 
 // No .env yet: scan the codebase once (setup.sh --dry-run writes the profiles).
 if (envValue('COMPOSE_PROFILES') === undefined) {
-    execFileSync(join(ROOT, 'setup.sh'), ['--dry-run'], { cwd: ROOT, stdio: 'inherit' });
+    runSetup(['--dry-run']);
 }
 
 const profiles = activeProfiles(envValue('COMPOSE_PROFILES'));
@@ -42,7 +49,7 @@ const stack = await builder
     .withIconName('Stack')
     .withCommand('rescan', 'Rescan codebase', async () => {
         try {
-            execFileSync(join(ROOT, 'setup.sh'), ['--dry-run'], { cwd: ROOT, stdio: 'ignore' });
+            runSetup(['--dry-run'], 'ignore');
             return { success: true, message: `Profiles now: ${envValue('COMPOSE_PROFILES') || 'core only'}. Restart the AppHost to apply.` };
         } catch (e) {
             return { success: false, errorMessage: (e as Error).message };
@@ -50,14 +57,19 @@ const stack = await builder
     });
 
 /** Follows one service's container logs (multi-code-review-<service>); re-attaches when compose recreates it. */
-function follow(service: string): string[] {
+function follow(service: string): { executable: string; args: string[] } {
     const name = `multi-code-review-${service}`;
-    return ['-c', `while true; do docker inspect ${name} >/dev/null 2>&1 && docker logs -f ${name} 2>&1; sleep 2; done`];
+    if (WINDOWS) return {
+        executable: 'powershell.exe',
+        args: ['-NoProfile', '-Command', `while ($true) { docker inspect ${name} *> $null; if ($LASTEXITCODE -eq 0) { docker logs -f ${name} 2>&1 }; Start-Sleep -Seconds 2 }`],
+    };
+    return { executable: 'sh', args: ['-c', `while true; do docker inspect ${name} >/dev/null 2>&1 && docker logs -f ${name} 2>&1; sleep 2; done`] };
 }
 
 // The gateway: MCP endpoint, health and links for agents and the dashboard.
+const gatewayLogs = follow('review-mcp');
 await builder
-    .addExecutable('review-mcp', 'sh', ROOT, follow('review-mcp'))
+    .addExecutable('review-mcp', gatewayLogs.executable, ROOT, gatewayLogs.args)
     .withParentRelationship(stack)
     .withHttpEndpoint({ name: 'http', port, targetPort: port })
     .withEndpointCallback('http', async (endpoint) => {
@@ -70,14 +82,16 @@ await builder
     .withIconName('PlugConnected');
 
 // Review pages kept for MCR_REPORT_TTL_DAYS; only the gateway talks to it.
+const reportLogs = follow('report-store');
 await builder
-    .addExecutable('report-store', 'sh', ROOT, follow('report-store'))
+    .addExecutable('report-store', reportLogs.executable, ROOT, reportLogs.args)
     .withParentRelationship(stack)
     .withIconName('Archive');
 
 for (const c of containers) {
+    const logs = follow(c.name);
     await builder
-        .addExecutable(c.name, 'sh', ROOT, follow(c.name))
+        .addExecutable(c.name, logs.executable, ROOT, logs.args)
         .withParentRelationship(stack)
         .withIconName(c.tool === 'llm' ? 'BrainCircuit' : 'Bug');
 }

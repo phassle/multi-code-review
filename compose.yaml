@@ -11,12 +11,14 @@
 # Services without a profile (core) always run; the rest run when their
 # profile is in COMPOSE_PROFILES. gateway/src/catalog.ts lists the same set.
 #
-# MCR_ROOT is mounted read-only at the same path as on the host, so a harness
-# can pass its own absolute paths and git worktrees (whose .git file points at
-# an absolute host path) resolve. Everything to review must live under it.
+# MCR_ROOT is mounted read-only. On Unix it usually has the same path in the
+# container; Windows uses MCR_CONTAINER_ROOT because Linux containers cannot
+# mount a drive-letter path. MCR_HOST_ROOT maps harness host paths at the gateway.
 
 name: multi-code-review
 
+# One image per tool. Only the first service of each tool builds it: services
+# that build the same tag race to export it ("already exists", Compose v5).
 x-analyzer: &analyzer
   restart: unless-stopped
   # A ceiling, not a reservation: a tool that needs more fails with an error
@@ -28,184 +30,182 @@ x-analyzer: &analyzer
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   volumes:
-    - ${MCR_ROOT:-${HOME}/Source}:${MCR_ROOT:-${HOME}/Source}:ro
+    - type: bind
+      source: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      target: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      read_only: true
 
 x-env: &env
-  MCR_ROOT: ${MCR_ROOT:-${HOME}/Source}
+  MCR_ROOT: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+  MCR_HOST_ROOT: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
 
 x-semgrep: &semgrep
   <<: *analyzer
   mem_limit: 1536m
-  build: { context: analyzers, dockerfile: semgrep/Dockerfile }
   image: multi-code-review/semgrep:dev
 
 x-gitleaks: &gitleaks
   <<: *analyzer
-  build: { context: analyzers, dockerfile: gitleaks/Dockerfile }
   image: multi-code-review/gitleaks:dev
 
 x-osv: &osv
   <<: *analyzer
   mem_limit: 1g
-  build: { context: analyzers, dockerfile: osv/Dockerfile }
   image: multi-code-review/osv:dev
 
 x-coverage: &coverage
   <<: *analyzer
-  build: { context: analyzers, dockerfile: coverage/Dockerfile }
   image: multi-code-review/coverage:dev
 
 x-zizmor: &zizmor
   <<: *analyzer
   profiles: [infra]
-  build: { context: analyzers, dockerfile: zizmor/Dockerfile }
   image: multi-code-review/zizmor:dev
 
 x-mitre-attack: &mitre-attack
   <<: *analyzer
-  build: { context: analyzers, dockerfile: mitre-attack/Dockerfile }
   image: multi-code-review/mitre-attack:dev
 
 x-hadolint: &hadolint
   <<: *analyzer
   profiles: [infra]
-  build: { context: analyzers, dockerfile: hadolint/Dockerfile }
   image: multi-code-review/hadolint:dev
 
 x-checkov: &checkov
   <<: *analyzer
   mem_limit: 1g
   profiles: [infra]
-  build: { context: analyzers, dockerfile: checkov/Dockerfile }
   image: multi-code-review/checkov:dev
 
 x-actionlint: &actionlint
   <<: *analyzer
   profiles: [infra]
-  build: { context: analyzers, dockerfile: actionlint/Dockerfile }
   image: multi-code-review/actionlint:dev
 
 x-depcruise: &depcruise
   <<: *analyzer
   mem_limit: 1g
   profiles: [node]
-  build: { context: analyzers, dockerfile: depcruise/Dockerfile }
   image: multi-code-review/depcruise:dev
 
 x-packwerk: &packwerk
   <<: *analyzer
   profiles: [ruby]
-  build: { context: analyzers, dockerfile: packwerk/Dockerfile }
   image: multi-code-review/packwerk:dev
 
 # Reads the results of the repo's own architecture tests; never runs them.
 x-archtests: &archtests
   <<: *analyzer
-  build: { context: analyzers, dockerfile: archtests/Dockerfile }
   image: multi-code-review/archtests:dev
 
 x-knip: &knip
   <<: *analyzer
   mem_limit: 1536m
   profiles: [node]
-  build: { context: analyzers, dockerfile: knip/Dockerfile }
   image: multi-code-review/knip:dev
 
 x-import-linter: &import-linter
   <<: *analyzer
   profiles: [python]
-  build: { context: analyzers, dockerfile: import-linter/Dockerfile }
   image: multi-code-review/import-linter:dev
 
 x-deptrac: &deptrac
   <<: *analyzer
   mem_limit: 1280m
   profiles: [php]
-  build: { context: analyzers, dockerfile: deptrac/Dockerfile }
   image: multi-code-review/deptrac:dev
 
 x-go-arch-lint: &go-arch-lint
   <<: *analyzer
   mem_limit: 1g
   profiles: [go]
-  build: { context: analyzers, dockerfile: go-arch-lint/Dockerfile }
   image: multi-code-review/go-arch-lint:dev
   volumes:
-    - ${MCR_ROOT:-${HOME}/Source}:${MCR_ROOT:-${HOME}/Source}:ro
-    - ${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}:${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}:ro
+    - type: bind
+      source: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      target: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      read_only: true
+    - type: bind
+      source: ${MCR_HOST_GOMODCACHE:-${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}}
+      target: ${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}
+      read_only: true
 
 x-node: &node
   <<: *analyzer
   mem_limit: 2g
   profiles: [node]
-  build: { context: analyzers, dockerfile: ts/Dockerfile }
   image: multi-code-review/ts:dev
 
 x-pmd: &pmd
   <<: *analyzer
   mem_limit: 1536m
   profiles: [jvm]
-  build: { context: analyzers, dockerfile: pmd/Dockerfile }
   image: multi-code-review/pmd:dev
 
 x-detekt: &detekt
   <<: *analyzer
   mem_limit: 1536m
   profiles: [jvm]
-  build: { context: analyzers, dockerfile: detekt/Dockerfile }
   image: multi-code-review/detekt:dev
 
 x-php: &php
   <<: *analyzer
   mem_limit: 1g
   profiles: [php]
-  build: { context: analyzers, dockerfile: php/Dockerfile }
   image: multi-code-review/php:dev
 
 x-cppcheck: &cppcheck
   <<: *analyzer
   mem_limit: 1g
   profiles: [cpp]
-  build: { context: analyzers, dockerfile: cppcheck/Dockerfile }
   image: multi-code-review/cppcheck:dev
 
 x-python: &python
   <<: *analyzer
   mem_limit: 768m
   profiles: [python]
-  build: { context: analyzers, dockerfile: python/Dockerfile }
   image: multi-code-review/python:dev
 
 x-ruby: &ruby
   <<: *analyzer
   mem_limit: 1g
   profiles: [ruby]
-  build: { context: analyzers, dockerfile: ruby/Dockerfile }
   image: multi-code-review/ruby:dev
 
 # C#/VB.NET: Roslyn builds the project offline from the host's restore
-# (obj/project.assets.json) and NuGet cache, mounted read-only at the same path.
+# (obj/project.assets.json) and NuGet cache, mounted read-only at the same path
+# (not on Windows: README, Known issues on Windows).
 x-dotnet: &dotnet
   <<: *analyzer
   mem_limit: 4g
   profiles: [dotnet]
-  build: { context: analyzers, dockerfile: dotnet/Dockerfile }
   image: multi-code-review/dotnet:dev
   tmpfs: ["/tmp:exec,size=2g"]
   volumes:
-    - ${MCR_ROOT:-${HOME}/Source}:${MCR_ROOT:-${HOME}/Source}:ro
-    - ${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}:${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}:ro
+    - type: bind
+      source: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      target: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      read_only: true
+    - type: bind
+      source: ${MCR_HOST_NUGET_PACKAGES:-${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}}
+      target: ${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}
+      read_only: true
 
 # Go needs module dependencies offline: the host's module cache, read-only.
 x-go: &go
   <<: *analyzer
   mem_limit: 2g
   profiles: [go]
-  build: { context: analyzers, dockerfile: go/Dockerfile }
   image: multi-code-review/go:dev
   volumes:
-    - ${MCR_ROOT:-${HOME}/Source}:${MCR_ROOT:-${HOME}/Source}:ro
-    - ${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}:${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}:ro
+    - type: bind
+      source: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      target: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+      read_only: true
+    - type: bind
+      source: ${MCR_HOST_GOMODCACHE:-${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}}
+      target: ${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}
+      read_only: true
 
 # The LLM reviewers are the only containers with a route out, and only to
 # reach the LLM API. They read the repo through read-only tools and never get
@@ -214,7 +214,6 @@ x-llm: &llm
   <<: *analyzer
   mem_limit: 256m
   profiles: [llm]
-  build: { context: analyzers, dockerfile: llm/Dockerfile }
   image: multi-code-review/llm:dev
   networks: [llm, llm-egress]
   secrets: [llm_api_key]
@@ -255,7 +254,10 @@ services:
     # The gateway asks Jev (TypeSafe) for typed judgments when this secret holds a key.
     secrets: [typesafe_api_key]
     volumes:
-      - ${MCR_ROOT:-${HOME}/Source}:${MCR_ROOT:-${HOME}/Source}:ro
+      - type: bind
+        source: ${MCR_HOST_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+        target: ${MCR_CONTAINER_ROOT:-${MCR_ROOT:-${HOME}/Source}}
+        read_only: true
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:7700/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 30s
@@ -287,26 +289,32 @@ services:
   # security
   security-semgrep:
     <<: *semgrep
+    build: { context: analyzers, dockerfile: semgrep/Dockerfile }
     container_name: multi-code-review-security-semgrep
     environment: { <<: *env, MCR_CATEGORY: security }
   security-gitleaks:
     <<: *gitleaks
+    build: { context: analyzers, dockerfile: gitleaks/Dockerfile }
     container_name: multi-code-review-security-gitleaks
     environment: { <<: *env, MCR_CATEGORY: security }
   security-mitre-attack:
     <<: *mitre-attack
+    build: { context: analyzers, dockerfile: mitre-attack/Dockerfile }
     container_name: multi-code-review-security-mitre-attack
     environment: { <<: *env, MCR_CATEGORY: security }
   security-osv:
     <<: *osv
+    build: { context: analyzers, dockerfile: osv/Dockerfile }
     container_name: multi-code-review-security-osv
     environment: { <<: *env, MCR_CATEGORY: security }
   security-zizmor:
     <<: *zizmor
+    build: { context: analyzers, dockerfile: zizmor/Dockerfile }
     container_name: multi-code-review-security-zizmor
     environment: { <<: *env, MCR_CATEGORY: security }
   security-eslint:
     <<: *node
+    build: { context: analyzers, dockerfile: ts/Dockerfile }
     container_name: multi-code-review-security-eslint
     environment: { <<: *env, MCR_CATEGORY: security, MCR_TOOLS: eslint }
 
@@ -323,6 +331,7 @@ services:
     environment: { <<: *env, MCR_CATEGORY: best-practices }
   best-practices-hadolint:
     <<: *hadolint
+    build: { context: analyzers, dockerfile: hadolint/Dockerfile }
     container_name: multi-code-review-best-practices-hadolint
     environment: { <<: *env, MCR_CATEGORY: best-practices }
   best-practices-eslint:
@@ -333,6 +342,7 @@ services:
   # testing
   testing-coverage:
     <<: *coverage
+    build: { context: analyzers, dockerfile: coverage/Dockerfile }
     container_name: multi-code-review-testing-coverage
     environment: { <<: *env, MCR_CATEGORY: testing }
   testing-eslint:
@@ -367,6 +377,7 @@ services:
   # jvm
   security-pmd:
     <<: *pmd
+    build: { context: analyzers, dockerfile: pmd/Dockerfile }
     container_name: multi-code-review-security-pmd
     environment: { <<: *env, MCR_CATEGORY: security }
   architecture-pmd:
@@ -389,6 +400,7 @@ services:
   # dotnet
   security-roslyn:
     <<: *dotnet
+    build: { context: analyzers, dockerfile: dotnet/Dockerfile }
     container_name: multi-code-review-security-roslyn
     environment: { <<: *env, MCR_CATEGORY: security, MCR_NUGET_PACKAGES: '${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}', NUGET_PACKAGES: '${MCR_NUGET_PACKAGES:-${HOME}/.nuget/packages}' }
   architecture-roslyn:
@@ -411,6 +423,7 @@ services:
   # jvm: Kotlin
   best-practices-detekt:
     <<: *detekt
+    build: { context: analyzers, dockerfile: detekt/Dockerfile }
     container_name: multi-code-review-best-practices-detekt
     environment: { <<: *env, MCR_CATEGORY: best-practices }
   correctness-detekt:
@@ -425,51 +438,63 @@ services:
   # architecture boundaries: import rules (node, python, go, php), packs (ruby), the repo's own ArchUnit / NetArchTest results
   architecture-depcruise:
     <<: *depcruise
+    build: { context: analyzers, dockerfile: depcruise/Dockerfile }
     container_name: multi-code-review-architecture-depcruise
     environment: { <<: *env, MCR_CATEGORY: architecture }
   architecture-packwerk:
     <<: *packwerk
+    build: { context: analyzers, dockerfile: packwerk/Dockerfile }
     container_name: multi-code-review-architecture-packwerk
     environment: { <<: *env, MCR_CATEGORY: architecture }
   architecture-archunit:
     <<: *archtests
+    build: { context: analyzers, dockerfile: archtests/Dockerfile }
     profiles: [jvm]
     container_name: multi-code-review-architecture-archunit
     environment: { <<: *env, MCR_CATEGORY: architecture, MCR_TOOLS: archunit }
   architecture-netarchtest:
     <<: *archtests
     profiles: [dotnet]
+    # Its own tag: archunit (jvm) builds the other, and either profile may run alone.
+    image: multi-code-review/archtests-dotnet:dev
+    build: { context: analyzers, dockerfile: archtests/Dockerfile }
     container_name: multi-code-review-architecture-netarchtest
     environment: { <<: *env, MCR_CATEGORY: architecture, MCR_TOOLS: netarchtest }
 
   architecture-import-linter:
     <<: *import-linter
+    build: { context: analyzers, dockerfile: import-linter/Dockerfile }
     container_name: multi-code-review-architecture-import-linter
     environment: { <<: *env, MCR_CATEGORY: architecture }
   architecture-go-arch-lint:
     <<: *go-arch-lint
+    build: { context: analyzers, dockerfile: go-arch-lint/Dockerfile }
     container_name: multi-code-review-architecture-go-arch-lint
     environment: { <<: *env, MCR_CATEGORY: architecture, MCR_GOMODCACHE: '${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}' }
   architecture-deptrac:
     <<: *deptrac
+    build: { context: analyzers, dockerfile: deptrac/Dockerfile }
     container_name: multi-code-review-architecture-deptrac
     environment: { <<: *env, MCR_CATEGORY: architecture }
 
   # node: unused files, exports and dependencies
   best-practices-knip:
     <<: *knip
+    build: { context: analyzers, dockerfile: knip/Dockerfile }
     container_name: multi-code-review-best-practices-knip
     environment: { <<: *env, MCR_CATEGORY: best-practices }
 
   # infra: GitHub Actions workflow syntax, expressions and run: scripts (zizmor has the security audits)
   correctness-actionlint:
     <<: *actionlint
+    build: { context: analyzers, dockerfile: actionlint/Dockerfile }
     container_name: multi-code-review-correctness-actionlint
     environment: { <<: *env, MCR_CATEGORY: correctness }
 
   # infra: cloud IaC (Terraform, Bicep/ARM, CloudFormation/SAM, Serverless) for AWS, Azure, GCP
   security-checkov:
     <<: *checkov
+    build: { context: analyzers, dockerfile: checkov/Dockerfile }
     container_name: multi-code-review-security-checkov
     environment: { <<: *env, MCR_CATEGORY: security }
   reliability-checkov:
@@ -480,6 +505,7 @@ services:
   # php
   best-practices-phpstan:
     <<: *php
+    build: { context: analyzers, dockerfile: php/Dockerfile }
     container_name: multi-code-review-best-practices-phpstan
     environment: { <<: *env, MCR_CATEGORY: best-practices }
   correctness-phpstan:
@@ -490,6 +516,7 @@ services:
   # cpp
   security-cppcheck:
     <<: *cppcheck
+    build: { context: analyzers, dockerfile: cppcheck/Dockerfile }
     container_name: multi-code-review-security-cppcheck
     environment: { <<: *env, MCR_CATEGORY: security }
   best-practices-cppcheck:
@@ -508,6 +535,7 @@ services:
   # python (ruff's S rules duplicate bandit, so security is bandit's)
   security-bandit:
     <<: *python
+    build: { context: analyzers, dockerfile: python/Dockerfile }
     container_name: multi-code-review-security-bandit
     environment: { <<: *env, MCR_CATEGORY: security, MCR_TOOLS: bandit }
   best-practices-ruff:
@@ -530,6 +558,7 @@ services:
   # ruby
   security-brakeman:
     <<: *ruby
+    build: { context: analyzers, dockerfile: ruby/Dockerfile }
     container_name: multi-code-review-security-brakeman
     environment: { <<: *env, MCR_CATEGORY: security, MCR_TOOLS: brakeman }
   security-rubocop:
@@ -556,6 +585,7 @@ services:
   # go
   security-golangci-lint:
     <<: *go
+    build: { context: analyzers, dockerfile: go/Dockerfile }
     container_name: multi-code-review-security-golangci-lint
     environment: { <<: *env, MCR_CATEGORY: security, MCR_GOMODCACHE: '${MCR_GOMODCACHE:-${HOME}/go/pkg/mod}' }
   best-practices-golangci-lint:
@@ -574,6 +604,7 @@ services:
   # llm: one reviewer per category, any language
   security-llm:
     <<: *llm
+    build: { context: analyzers, dockerfile: llm/Dockerfile }
     container_name: multi-code-review-security-llm
     environment: { <<: *llm-env, MCR_CATEGORY: security }
   architecture-llm:

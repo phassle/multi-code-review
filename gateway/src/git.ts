@@ -8,13 +8,15 @@ import { isAbsolute, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { isCloudTemplate, TEMPLATE_CANDIDATES } from './detect.ts';
 import { parseUnifiedDiff, type ChangedLines } from './diff.ts';
+import { containerPath } from './paths.ts';
 
 const exec = promisify(execFile);
 
 const DEFAULT_BASES = ['origin/develop', 'origin/main', 'origin/master', 'develop', 'main', 'master'];
 
+// autocrlf=input: a Windows checkout (CRLF on disk, LF in git) must not show every line as changed.
 async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await exec('git', ['-c', 'safe.directory=*', '-c', 'core.quotePath=false', ...args], {
+  const { stdout } = await exec('git', ['-c', 'safe.directory=*', '-c', 'core.quotePath=false', '-c', 'core.autocrlf=input', ...args], {
     cwd,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
     maxBuffer: 64 * 1024 * 1024,
@@ -34,6 +36,7 @@ export async function commitMessages(repoRoot: string, mergeBase: string): Promi
 
 /** The path must exist, be inside MCR_ROOT, and be (inside) a git work tree. */
 export async function resolveRepo(path: string, mcrRoot: string): Promise<string> {
+  path = containerPath(path, mcrRoot);
   if (!isAbsolute(path)) throw new Error(`path must be absolute: ${path}`);
   const real = realpathSync(path);
   const allowed = realpathSync(mcrRoot);

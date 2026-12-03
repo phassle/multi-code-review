@@ -185,7 +185,7 @@ aspire start                 # builds, scans the code, starts what it needs
 node scripts/status.mjs      # MCP URL, tools, dashboard link
 ```
 
-Or without Aspire:
+Or without Aspire (PowerShell on Windows, Bash elsewhere):
 
 ```bash
 ./setup.sh                   # first time: a few questions, then it starts what your code needs
@@ -195,7 +195,23 @@ Or without Aspire:
 ./setup.sh --dry-run         # report and .env only
 ```
 
-**First run.** `./setup.sh` asks three things and saves the answers in `.env`:
+```powershell
+.\setup.ps1                  # Windows PowerShell
+.\setup.ps1 -Reconfigure
+.\setup.ps1 -Offline
+.\setup.ps1 -DryRun
+```
+
+**Known issues on Windows.** The containers see `MCR_ROOT` at `/mcr-root`, so
+absolute `C:\…` paths written into the repo don't resolve there:
+
+- **.NET (Roslyn):** `obj/project.assets.json` names the host's NuGet cache
+  (`C:\Users\…\.nuget\packages`), but the cache is mounted at `/nuget/packages`.
+  Roslyn findings may be missing for projects that need restored packages.
+- **Git worktrees:** a worktree's `.git` file holds an absolute `C:\…` path, so
+  git in the containers can't open it. Review the main checkout instead.
+
+**First run.** The setup script asks three things and saves the answers in `.env`:
 where your code is (`MCR_ROOT`), which repos to size the stack for
 (`MCR_SCAN`, picked from a numbered list; Enter for all), and which of the
 profiles it found to skip (`MCR_SKIP_PROFILES`; `jvm` and `dotnet` are the
@@ -754,10 +770,10 @@ harness ──MCP/HTTP──▶ review-mcp gateway (127.0.0.1:7700)
 
 | Variable | Default | |
 |---|---|---|
-| `MCR_ROOT` | `$HOME/Source` | What the analyzers can read |
-| `MCR_SCAN` | all of `MCR_ROOT` | Repos `./setup.sh` sizes the stack for (`:`-separated); set on the first run |
+| `MCR_ROOT` | `$HOME/Source` | Host directory the analyzers can read |
+| `MCR_SCAN` | all of `MCR_ROOT` | Repos setup sizes the stack for (`:`-separated on Unix, `;`-separated on Windows) |
 | `MCR_SKIP_PROFILES` | none | Profiles never started, e.g. `dotnet,jvm` |
-| `MCR_PORT` | `7700` | Port published on 127.0.0.1 |
+| `MCR_PORT` | `7700` | Port published on 127.0.0.1. Setup, Aspire and `scripts/mcr.mjs` read it from `.env`; the plugin's `.mcp.json` assumes 7700 |
 | `MCR_LEVELS` | all `medium` | Default level per category |
 | `MCR_LLM_BASE_URL`, `MCR_LLM_MODEL` | Grunden, `glm-5.3-flash` | Any OpenAI-compatible API |
 | `MCR_LLM_DEADLINE_MS`, `MCR_LLM_CONTEXT_TOKENS` | `45000`, `190000` | LLM time and context budget |

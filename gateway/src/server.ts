@@ -15,6 +15,7 @@ import { detect, detectionMarkdown, missingProfiles } from './detect.ts';
 import { ACTIONS, appendDecisions, ruleKey, DECISIONS_FILE, matchDecision, triageGroups, type NewDecision } from './decisions.ts';
 import { CATEGORIES, fingerprint, type Finding } from './findings.ts';
 import { cloudTemplates, everything, gitUser, resolveRepo } from './git.ts';
+import { hostPath } from './paths.ts';
 import { askJev, JEV_MODEL, jevEnabled } from './jev.ts';
 import { defaultLevels } from './settings.ts';
 import { metaOf, reportId, reportResponse, reviewHtml, type Stored } from './html.ts';
@@ -88,6 +89,10 @@ function options(a: ReviewArgs, analyzers?: string[]): ReviewOptions {
   return { path: a.path, base: a.base, scope: a.scope, categories: a.categories, includePreexisting: a.include_preexisting, intent: a.intent, analyzers, profiles: PROFILES, judge: JUDGE, defaultLevels: process.env.MCR_LEVELS ? LEVELS.levels : undefined, today: today() };
 }
 
+function publicReview(review: Review): Review {
+  return { ...review, repoRoot: hostPath(review.repoRoot, MCR_ROOT) };
+}
+
 /** A cached review by id, or a fresh one from the review arguments. */
 async function reviewFor(a: Partial<ReviewArgs> & { review_id?: string }): Promise<Review> {
   if (a.review_id) {
@@ -128,7 +133,7 @@ function buildServer(): McpServer {
       const d = detect(files, PROFILES, cloudTemplates(repoRoot, files));
       const missing = missingProfiles(d, PROFILES);
       const tail = missing.length ? `\n\n⚠️ Not running: ${missing.join(', ')}. Run \`./setup.sh\` in multi-code-review to start them.` : '';
-      return { content: [text(detectionMarkdown(d, repoRoot) + tail), text(JSON.stringify({ ...d, running: PROFILES, missing }))] };
+      return { content: [text(detectionMarkdown(d, hostPath(repoRoot, MCR_ROOT)) + tail), text(JSON.stringify({ ...d, running: PROFILES, missing }))] };
     },
   );
 
@@ -146,7 +151,8 @@ function buildServer(): McpServer {
     },
     async (a) => {
       const review = remember(await runReview(REGISTRY, MCR_ROOT, options(a)));
-      return { content: [text(toMarkdown(review, codeExcerpts(review.repoRoot), `${REPORTS_URL}/${review.id}`)), text(JSON.stringify(compactReview(review)))] };
+      const shown = publicReview(review);
+      return { content: [text(toMarkdown(shown, codeExcerpts(review.repoRoot), `${REPORTS_URL}/${review.id}`)), text(JSON.stringify(compactReview(shown)))] };
     },
   );
 
@@ -160,7 +166,8 @@ function buildServer(): McpServer {
     },
     async (a) => {
       const review = remember(await runReview(REGISTRY, MCR_ROOT, options(a, a.analyzers)));
-      return { content: [text(toMarkdown(review, codeExcerpts(review.repoRoot), `${REPORTS_URL}/${review.id}`)), text(JSON.stringify(compactReview(review)))] };
+      const shown = publicReview(review);
+      return { content: [text(toMarkdown(shown, codeExcerpts(review.repoRoot), `${REPORTS_URL}/${review.id}`)), text(JSON.stringify(compactReview(shown)))] };
     },
   );
 
@@ -270,7 +277,7 @@ function buildServer(): McpServer {
         existing = undefined;
       }
       const { text: content, ids } = appendDecisions(existing, additions, today());
-      const summary = `Write this to \`${join(repoRoot, DECISIONS_FILE)}\` (${existing ? 'replacing' : 'creating'} it). New: ${ids.join(', ')}.`;
+      const summary = `Write this to \`${hostPath(join(repoRoot, DECISIONS_FILE), MCR_ROOT)}\` (${existing ? 'replacing' : 'creating'} it). New: ${ids.join(', ')}.`;
       return { content: [text(summary), text(content)] };
     },
   );
