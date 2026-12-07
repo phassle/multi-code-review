@@ -3,7 +3,7 @@
 # the newest SDK runs (unless the repo's global.json picks one) and each SDK
 # brings its own targeting packs and runtime. Bands should match the ones that
 # ran `dotnet restore` on the host (other packs come from the mounted NuGet folder).
-ARG DOTNET_SDK=11.0-alpine3.24
+ARG DOTNET_SDK=11.0.100-alpine3.24
 ARG DOTNET_SDK_PREVIOUS=10.0.302-alpine3.24
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_SDK_PREVIOUS} AS previous
 

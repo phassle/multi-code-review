@@ -22,6 +22,8 @@ const PRIMARY_CTOR = /\b(?:class|struct)\s+\w+\s*(?:<[^>]*>)?\s*\(/;
 
 // Semgrep errors as notes. Parse errors in C# files with a primary constructor collapse into one line:
 // Roslyn (dotnet) reads those files, so they are expected, not a problem to look at.
+// The check is per file: one primary constructor hides every Semgrep syntax error in that file,
+// real ones included. Acceptable, since Roslyn reports those as build errors.
 export function notesOf(errors, readFile) {
   const skipped = new Set();
   const notes = [];
