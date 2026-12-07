@@ -397,7 +397,7 @@ for the assistant in the loop.
 
 ### Local
 
-[Get started](#get-started) as it is. With every profile (67 containers) the
+[Get started](#get-started) as it is. With every profile (68 containers) the
 stack uses about 3 GB of memory idle and peaked at about 5 GB reviewing this
 whole repo; images take about 30 GB of disk. `./setup.sh` starts only the
 profiles the repos you picked on the first run need, so most laptops run far
