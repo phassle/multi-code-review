@@ -4,7 +4,7 @@
 FROM python:3.12.15-alpine3.24
 ARG IMPORT_LINTER_VERSION=2.15
 ARG GRIMP_VERSION=3.18
-RUN apk add --no-cache nodejs \
+RUN apk add --no-cache "nodejs~=24" \
  && pip install --no-cache-dir "import-linter==${IMPORT_LINTER_VERSION}" "grimp==${GRIMP_VERSION}"
 WORKDIR /opt/mcr
 COPY _kit/serve.mjs ./_kit/

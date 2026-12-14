@@ -102,4 +102,14 @@ describe('roslyn analyzer', () => {
     const out = '/n/xunit.targets(16,5): error : xUnit.net v3 test projects must build an app host. [/p/T.csproj]\n';
     expect(buildErrors(out)).toEqual(['/n/xunit.targets(16,5): error : xUnit.net v3 test projects must build an app host.']);
   });
+
+  it('handles analyzer codes with lowercase letters', () => {
+    const out = '/p/A.cs(1,2): warning xUnit1004: says ": error : x" [/p/A.csproj]\n/p/B.cs(3,4): error xUnit1004: test skipped [/p/A.csproj]\n';
+    expect(buildErrors(out)).toEqual(['/p/B.cs(3,4): error xUnit1004: test skipped']);
+  });
+
+  it('ignores warnings that quote an error', () => {
+    const out = '/p/A.csproj : warning NU1603: package says ": error : x" [/p/A.csproj]\n';
+    expect(buildErrors(out)).toEqual([]);
+  });
 });

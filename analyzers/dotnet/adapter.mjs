@@ -13,7 +13,9 @@ import { run, serve } from '../_kit/serve.mjs';
 const PROPS = fileURLToPath(new URL('./mcr.props', import.meta.url));
 const TIMEOUT = Number(process.env.MCR_DOTNET_TIMEOUT_MS ?? 600_000);
 // MSBuild nodes per build; each compiles in its own process, so memory grows with it.
-const MAX_CPU = Math.max(1, Number(process.env.MCR_DOTNET_MAX_CPU) || 4);
+// Unset, empty or not a finite number → 4; anything else floors to at least 1 (0.5 → 1).
+const CPU = Number(process.env.MCR_DOTNET_MAX_CPU) || 4;
+const MAX_CPU = Number.isFinite(CPU) ? Math.max(1, Math.floor(CPU)) : 4;
 const NUGET = process.env.MCR_NUGET_PACKAGES ?? process.env.NUGET_PACKAGES;
 const EXTENSIONS = ['.cs', '.vb'];
 const PROJECT_FOR = { '.cs': '.csproj', '.vb': '.vbproj' };
@@ -197,8 +199,9 @@ function restoreProblem(project, rel) {
 
 /** MSBuild's error lines (deduped, without the trailing project tag). */
 export function buildErrors(output) {
-  // Package targets often raise errors without a code (`: error : …`).
-  const lines = output.split('\n').filter((l) => /: error(?: [A-Z]+\d+)? ?:/.test(l)).map((l) => l.replace(/\s+\[[^\]]+\]\s*$/, '').trim());
+  // Package targets often raise errors without a code (`: error : …`). The line's first
+  // `: error|warning …:` decides, so a warning whose text quotes `: error :` stays out.
+  const lines = output.split('\n').filter((l) => /: (error|warning)(?: \w+)? ?:/.exec(l)?.[1] === 'error').map((l) => l.replace(/\s+\[[^\]]+\]\s*$/, '').trim());
   return [...new Set(lines)];
 }
 
